@@ -109,8 +109,8 @@ body.hall {
 .entry-card {
   border: 1.2pt solid #000; display: flex; align-items: center; justify-content: center;
 }
-.entry-card svg, .entry-card .team-logo { width: 22px; height: 22px; }
-.entry-card .team-word { font-size: 12px; text-align: center; }
+.entry-card svg, .entry-card .team-logo { width: 16mm; height: 16mm; }
+.entry-card .team-word { font-size: 11pt; text-align: center; }
 .squad-grid {
   display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
   gap: 4mm; height: 284mm;
