@@ -30,14 +30,14 @@ const DEFAULTS = {
     "Голос здравого смысла",
   ],
   crises: [
-    "Инопланетяне отпускают оркестр, только если человеческая музыка лучше их музыки.",
-    "Дирижёр исчез, до концерта 15 минут, зал уже полный.",
-    "Оркестр случайно возглавил страну и за сутки должен принять три закона.",
-    "За ночь нужен музыкальный продукт на миллиард, бюджет 500 рублей.",
-    "Через час конец света, нужен последний концерт человечества.",
-    "Реалити-шоу требует скандалов, нужно придумать стратегию победы.",
-    "Все инструменты пропали, через час выход на сцену.",
-    "Оркестр застрял в лифте филармонии, связь только через одну розетку.",
+    { title: "Инопланетяне", text: "Инопланетяне отпускают оркестр, только если человеческая музыка лучше их музыки." },
+    { title: "Дирижёр исчез", text: "Дирижёр исчез, до концерта 15 минут, зал уже полный." },
+    { title: "Оркестр у власти", text: "Оркестр случайно возглавил страну и за сутки должен принять три закона." },
+    { title: "Миллиард за ночь", text: "За ночь нужен музыкальный продукт на миллиард, бюджет 500 рублей." },
+    { title: "Последний концерт", text: "Через час конец света, нужен последний концерт человечества." },
+    { title: "Реалити-шоу", text: "Реалити-шоу требует скандалов, нужно придумать стратегию победы." },
+    { title: "Инструменты пропали", text: "Все инструменты пропали, через час выход на сцену." },
+    { title: "Лифт филармонии", text: "Оркестр застрял в лифте филармонии, связь только через одну розетку." },
   ],
   conditions: ["Драма: как финал трагедии.", "Корпоратив: синергия, оптимизация, дорожная карта.", "Реклама: продать план как уникальный продукт.", "Абсурд: одно бесполезное обязательное действие в плане.", "Новости: подать план как срочный выпуск.", "Шёпот: весь план рассказать почти шёпотом.", "", ""],
   checklist: {
@@ -72,6 +72,21 @@ function clone(v) { return JSON.parse(JSON.stringify(v)); }
 function kitCount(s) { return Math.max(0, num(s.teams) + num(s.spare)); }
 function num(v) { return Math.max(0, parseInt(v, 10) || 0); }
 function filled(list) { return list.map((x) => String(x || "").trim()).filter(Boolean); }
+function crisisOf(c) {
+  if (c && typeof c === "object") return { title: String(c.title || "").trim(), text: String(c.text || "").trim() };
+  return { title: "", text: String(c || "").trim() };
+}
+function crisisKey(c) {
+  const x = crisisOf(c);
+  return x.title || x.text;
+}
+function crisisFilled(c) {
+  const x = crisisOf(c);
+  return !!(x.title || x.text);
+}
+function findCrisis(s, key) {
+  return (s.crises || []).map(crisisOf).find((c) => crisisKey(c) === key) || { title: key || "", text: "" };
+}
 function hint(people) {
   const n = num(people);
   return { full: Math.floor(n / 6), rest: n % 6, suggest: Math.max(1, Math.ceil(n / 6) || 1) };
@@ -98,7 +113,7 @@ function ensureAssignment(state) {
 function assign(state) {
   const kits = ensureAssignment(state);
   const lockedCrises = new Set(kits.filter((a) => a.locked && a.crisis).map((a) => a.crisis));
-  const crises = shuffle(filled(state.crises).filter((c) => !lockedCrises.has(c)));
+  const crises = shuffle(state.crises.filter(crisisFilled).map(crisisKey).filter((c) => !lockedCrises.has(c)));
   const conditions = shuffle(filled(state.conditions));
   const need = kits.filter((a) => !(a.locked && a.crisis)).length;
   if (crises.length < need) throw new Error("Свободных катастроф меньше, чем незафиксированных комплектов.");
@@ -187,8 +202,21 @@ const OLD_ROLES = ["Мозг операции", "Переговорщик", "Г�
 function migrateRoles(s) {
   if (Array.isArray(s.roles) && s.roles.join("|") === OLD_ROLES.join("|")) s.roles = clone(DEFAULTS.roles);
 }
+function migrateCrises(s) {
+  if (!Array.isArray(s.crises)) s.crises = clone(DEFAULTS.crises);
+  s.crises = s.crises.map((c) => {
+    if (c && typeof c === "object") return { title: c.title || "", text: c.text || "" };
+    const hit = DEFAULTS.crises.find((d) => d.text === c);
+    return hit ? { title: hit.title, text: hit.text } : { title: "", text: String(c || "") };
+  });
+  s.assignment = (s.assignment || []).map((a) => {
+    const hit = s.crises.find((c) => c.text === a.crisis || c.title === a.crisis);
+    return hit ? { ...a, crisis: crisisKey(hit) } : a;
+  });
+}
 let state = loadLive() || fresh();
 migrateRoles(state);
+migrateCrises(state);
 state.assignment = ensureAssignment(state);
 if (!HALL) saveLive(state);
 ensureLogos(state);
@@ -260,7 +288,7 @@ function buildPrint(s) {
   const sheets = Array.from({ length: kits }, (_, i) => {
     const t = teamMeta(s, i);
     const rows = Array.from({ length: per }, () => "<tr><td></td><td></td><td></td></tr>").join("");
-    return `<article class="squad pat-${i % 10}">
+    return `<article class="squad">
       <div class="team-head">${logoHtml(s, i)}<h2>${escapeHtml(t.name)}</h2></div>
       <p>${t.spare ? "Запас. " : ""}Впишите имя, персонажа и силу. Примеры: ${examples}</p>
       <table class="roster"><thead><tr><th>Имя</th><th>Персонаж</th><th>Сила</th></tr></thead><tbody>${rows}</tbody></table>
@@ -270,7 +298,10 @@ function buildPrint(s) {
     `<section class="print-page tight"><div class="squad-grid">${page.join("")}</div></section>`
   );
   const slips = [
-    ...filled(s.crises).map((text) => `<article class="slip"><h2>Катастрофа</h2><p>${escapeHtml(text)}</p></article>`),
+    ...s.crises.filter(crisisFilled).map((c) => {
+      const x = crisisOf(c);
+      return `<article class="slip"><p class="muted">Катастрофа</p><h2>${escapeHtml(x.title || "Катастрофа")}</h2><p>${escapeHtml(x.text)}</p></article>`;
+    }),
     ...filled(s.conditions).map((text) => `<article class="slip"><h2>Доп. условие</h2><p>${escapeHtml(text)}</p></article>`),
   ];
   const checks = CHECKS.map(([k, label]) => `${s.checklist[k] ? "☑" : "☐"} ${label}`).join(" · ");
@@ -376,6 +407,17 @@ function teamEditor() {
   }).join("");
   return `<section class="card"><h2>Команды и логотипы</h2><p class="hint">Можно взять готовый знак, вставить ссылку или загрузить файл.</p><div class="list">${rows}</div><p><button class="btn ghost" data-add="teamNames">Добавить</button></p></section>`;
 }
+function crisisEditor() {
+  const rows = state.crises.map((c, i) => {
+    const x = crisisOf(c);
+    return `<div class="crisis-edit">
+      <input data-crisis-title="${i}" placeholder="название" value="${escapeAttr(x.title)}">
+      <input data-crisis-text="${i}" placeholder="подробное описание" value="${escapeAttr(x.text)}">
+      <button class="btn ghost" data-del="crises" data-i="${i}">Удалить</button>
+    </div>`;
+  }).join("");
+  return `<section class="card"><h2>Катастрофы</h2><p class="hint">На карточке будут название и подробное описание.</p><div class="list">${rows}</div><p><button class="btn ghost" data-add="crises">Добавить</button></p></section>`;
+}
 function fieldList(key, title) {
   const rows = state[key].map((val, i) => `
     <div class="item">
@@ -394,7 +436,7 @@ function escapeHtml(s) {
 function renderPrep() {
   const h = hint(state.people);
   const kits = kitCount(state);
-  const crisisN = filled(state.crises).length;
+  const crisisN = state.crises.filter(crisisFilled).length;
   const condN = filled(state.conditions).length;
   document.getElementById("app").innerHTML = `
     <div class="wrap">
@@ -412,7 +454,7 @@ function renderPrep() {
       <p class="${crisisN < kits ? "warn" : "ok"}">Катастроф: ${crisisN}. Доп. условий заполнено: ${condN}. Пустые доп. условия на печать не идут.</p>
       ${teamEditor()}
       ${fieldList("roles", "Примеры персонажей")}
-      ${fieldList("crises", "Катастрофы")}
+      ${crisisEditor()}
       ${fieldList("conditions", "Доп. условия")}
       <section class="card">
         <h2>Чеклист</h2>
@@ -435,13 +477,20 @@ function renderPrep() {
 function options(list, current) {
   return `<option value=""></option>` + filled(list).map((x) => `<option value="${escapeAttr(x)}" ${x === current ? "selected" : ""}>${x}</option>`).join("");
 }
+function crisisOptions(current) {
+  return `<option value=""></option>` + state.crises.filter(crisisFilled).map((c) => {
+    const key = crisisKey(c);
+    const label = crisisOf(c).title || crisisOf(c).text;
+    return `<option value="${escapeAttr(key)}" ${key === current ? "selected" : ""}>${escapeHtml(label)}</option>`;
+  }).join("");
+}
 function renderAssign() {
   state.assignment = ensureAssignment(state);
   return `<p class="hint">Катастрофу и доп. условие можно выбрать руками и зафиксировать. Перетасовка такие пары не трогает.</p>` + state.assignment.map((a, i) => {
     const t = teamMeta(state, i);
     return `<div class="kit-row">
       <b>${t.name}${t.spare ? " · запас" : ""}</b>
-      <select data-kit-crisis="${i}">${options(state.crises, a.crisis)}</select>
+      <select data-kit-crisis="${i}">${crisisOptions(a.crisis)}</select>
       <select data-kit-cond="${i}">${options(state.conditions, a.condition)}</select>
       <label><input type="checkbox" data-kit-lock="${i}" ${a.locked ? "checked" : ""}> зафиксировать</label>
     </div>`;
@@ -452,6 +501,7 @@ function renderHost() {
   const step = state.live.step;
   const team = teamMeta(state, state.live.team);
   const a = state.assignment[state.live.team] || {};
+  const crisis = findCrisis(state, a.crisis);
   document.getElementById("app").innerHTML = `
     <div class="wrap">
       <div class="top">
@@ -475,20 +525,20 @@ function renderHost() {
             </div>
             ${state.live.conditionOpen ? "<p class='warn'>Пора открыть доп. условие.</p>" : ""}
           </section>
-          <section class="card script">${hostScript(step, team, a)}</section>
+          <section class="card script">${hostScript(step, team, a, crisis)}</section>
           ${step === "show" ? `<section class="card"><div class="row">${state.assignment.map((_, i) => `<button class="btn ${state.live.team === i ? "" : "ghost"}" data-team="${i}">${teamMeta(state, i).name}</button>`).join("")}</div><p><button class="btn" id="questions">Вопросы</button></p></section>` : ""}
         </div>
       </div>
     </div>`;
 }
 
-function hostScript(step, team, a) {
+function hostScript(step, team, a, crisis) {
   const scripts = {
     deal: "Раздайте входные карточки. Меняться нельзя. Свои компании разведите. Музыку в этом зале выключите.",
     names: "Команды сели. Одна минута: имя и инструмент. Навык можно назвать как подсказку. К залу никто не представляется.",
     roles: "Пять минут на спецотряд. Персонажей придумывают сами, примеры только подсказка. Назначьте командира. Впишите персонажей на листок с названием команды.",
     plan: "Роли уже записаны, менять нельзя. Откройте катастрофу. Шесть минут на план силами отряда. На третьей минуте откройте доп. условие.",
-    show: `Сейчас выступает ${team.name}.\nКатастрофа: ${a.crisis || "комплект не собран"}\nДоп. условие: ${a.condition || "нет"}\nГоворит командир и называет силы отряда. 90 секунд. Потом вопросы из зала. Повтор и оскорбления снимайте.`,
+    show: `Сейчас выступает ${team.name}.\nКатастрофа: ${crisis.title || crisis.text || "комплект не собран"}${crisis.text && crisis.title ? "\n" + crisis.text : ""}\nДоп. условие: ${a.condition || "нет"}\nГоворит командир и называет силы отряда. 90 секунд. Потом вопросы из зала. Повтор и оскорбления снимайте.`,
     final: "Круг аплодисментов по именам команд. Приз победителю. Номинации: кризисный менеджер, подозрительный план, нельзя давать микрофон, сольная карьера.",
   };
   return scripts[step] || "";
@@ -498,11 +548,13 @@ function hallCopy() {
   const live = state.live;
   const team = teamMeta(state, live.team);
   const a = state.assignment[live.team] || {};
+  const crisis = findCrisis(state, a.crisis);
+  const crisisTitle = crisis.title || crisis.text;
   if (live.step === "show" && live.showTimer) {
-    return { kicker: team.name, title: a.crisis || "Выступление", sub: "90 секунд", timer: true, symbol: live.team };
+    return { kicker: team.name, title: crisisTitle || "Выступление", sub: "90 секунд", timer: true, symbol: live.team };
   }
   if (live.step === "show") {
-    return { kicker: team.name, title: a.crisis || "Вопросы", sub: "Вопросы из зала", timer: false, symbol: live.team };
+    return { kicker: team.name, title: crisisTitle || "Вопросы", sub: "Вопросы из зала", timer: false, symbol: live.team };
   }
   const titles = {
     deal: ["Сбор", "Найдите свою команду", "Символ на карточке"],
@@ -556,7 +608,7 @@ function bind() {
     if (t.id === "t-show") { state.live.showTimer = true; startTimer(90); }
     if (t.id === "t-stop") { state.live.running = false; persist(); }
     if (t.dataset.add) {
-      state[t.dataset.add].push("");
+      state[t.dataset.add].push(t.dataset.add === "crises" ? { title: "", text: "" } : "");
       if (t.dataset.add === "teamNames") ensureLogos(state);
       persist();
     }
@@ -577,6 +629,14 @@ function bind() {
     }
     if (el.dataset.list) {
       state[el.dataset.list][+el.dataset.i] = el.value;
+      saveLive(state);
+    }
+    if (el.dataset.crisisTitle != null || el.dataset.crisisText != null) {
+      const i = +(el.dataset.crisisTitle ?? el.dataset.crisisText);
+      const cur = crisisOf(state.crises[i]);
+      if (el.dataset.crisisTitle != null) cur.title = el.value;
+      else cur.text = el.value;
+      state.crises[i] = cur;
       saveLive(state);
     }
   });
@@ -628,6 +688,7 @@ function bind() {
         const data = JSON.parse(txt);
         state = { ...fresh(), ...data, live: data.live || fresh().live };
         migrateRoles(state);
+        migrateCrises(state);
         state.assignment = ensureAssignment(state);
         ensureLogos(state);
         persist();
@@ -637,6 +698,7 @@ function bind() {
   window.addEventListener("storage", (e) => {
     if (e.key !== STORE) return;
     state = loadLive() || state;
+    migrateCrises(state);
     if (HALL) renderHall();
   });
   window.addEventListener("hashchange", render);
@@ -661,10 +723,12 @@ function selfCheck() {
   console.assert((html.match(/class="print-page/g) || []).length === 4, "packed pages");
   console.assert(!html.includes("карточки отряда") && html.includes("Доп. условие") && !html.includes("Условие подачи"), "slips");
   console.assert(!(html.split("slip-grid")[1] || "").includes("Фермата"), "slips unbound");
+  console.assert(html.includes("Инопланетяне") && html.includes("лучше их музыки"), "crisis parts");
+  console.assert(!html.includes("squad pat-"), "plain team sheets");
 }
 
 selfCheck();
 bind();
 if (state.live.running) arm();
 render();
-if (HALL) setInterval(() => { const next = loadLive(); if (next) { state = next; renderHall(); } }, 400);
+if (HALL) setInterval(() => { const next = loadLive(); if (next) { state = next; migrateCrises(state); renderHall(); } }, 400);
