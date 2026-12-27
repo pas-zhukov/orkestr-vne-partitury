@@ -51,7 +51,7 @@ const DEFAULTS = {
 };
 
 const CHECKS = [
-  ["envelopes", "Конверты для катастроф и условий"],
+  ["envelopes", "Конверты для катастроф и доп. условий"],
   ["pens", "Бумага и ручки командам"],
   ["prize", "Маленький приз победителю"],
   ["cards", "Входные карточки разрезаны"],
@@ -241,64 +241,43 @@ function printPack() {
   window.print();
 }
 
+function chunk(list, size) {
+  const pages = [];
+  for (let i = 0; i < list.length; i += size) pages.push(list.slice(i, i + size));
+  return pages;
+}
 function buildPrint(s) {
   const kits = kitCount(s);
-  const cards = [];
+  const per = Math.max(1, num(s.cardsPerTeam));
+  const entries = [];
   for (let i = 0; i < kits; i++) {
-    const t = teamMeta(s, i);
-    for (let c = 0; c < num(s.cardsPerTeam); c++) {
-      cards.push(`<div class="entry-card pat-${i % 10}"><div class="team-head">${logoHtml(s, i)}<b>${t.name}</b></div><div class="muted">${t.spare ? "запас" : "вход"}</div></div>`);
-    }
+    for (let c = 0; c < per; c++) entries.push(`<div class="entry-card pat-${i % 10}">${logoHtml(s, i)}</div>`);
   }
-  const cardPages = [];
-  for (let i = 0; i < cards.length; i += 24) {
-    const head = i === 0
-      ? `<h1>Входные карточки</h1><p>Разрезать и выдавать на входе. Меняться нельзя.</p>`
-      : `<p class="muted">Входные карточки · разрезать</p>`;
-    cardPages.push(`<section class="print-page entry-page">${head}<div class="entry-grid">${cards.slice(i, i + 24).join("")}</div></section>`);
-  }
-  const kitsHtml = Array.from({ length: kits }, (_, i) => {
+  const entryPages = chunk(entries, 56).map((page, n) =>
+    `<section class="print-page tight"><p class="sheet-head">Вход · только символ · разрезать${n ? " · продолжение" : ""}</p><div class="entry-grid">${page.join("")}</div></section>`
+  );
+  const examples = escapeHtml(s.roles.filter(Boolean).join(", "));
+  const sheets = Array.from({ length: kits }, (_, i) => {
     const t = teamMeta(s, i);
-    const a = s.assignment[i] || { crisis: "", condition: "" };
-    const examples = s.roles.filter(Boolean).map((r) => `<li>${r}</li>`).join("");
-    const rows = Array.from({ length: num(s.cardsPerTeam) }, () => "<tr><td></td><td></td><td></td></tr>").join("");
-    const memberCards = Array.from({ length: num(s.cardsPerTeam) }, () => `
-      <div class="member-card pat-${i % 10}">
-        <div class="team-head">${logoHtml(s, i)}<b>${t.name}</b></div>
-        <p>Имя _______________</p>
-        <p>Персонаж _______________</p>
-        <p>Сила _______________</p>
-        <p>Командир: да / нет</p>
-      </div>`).join("");
-    return `
-      <section class="print-page role-sheet pat-${i % 10}">
-        <div class="team-head">${logoHtml(s, i)}<h1>${t.name}</h1></div>
-        <p>${t.spare ? "Запасной комплект" : "Спецотряд оркестра"} · соберите команду, которая справится с любой задачей</p>
-        <p>Примеры персонажей, брать не обязательно:</p>
-        <ul>${examples}</ul>
-        <table class="roster"><thead><tr><th>Имя</th><th>Персонаж</th><th>Сила</th></tr></thead><tbody>${rows}</tbody></table>
-        <p>Навык можно назвать вслух как подсказку. В карточку пишут имя, персонажа и силу. После сборки карточки сдают ведущему.</p>
-      </section>
-      <section class="print-page"><h1>${t.name}: карточки отряда</h1><p>Заполнить и сдать ведущему. Потом роли менять нельзя.</p><div class="cut-grid">${memberCards}</div></section>
-      <section class="print-page">
-        <div class="secret-card pat-${i % 10}">
-          <div class="team-head">${logoHtml(s, i)}<b>${t.name}</b></div>
-          <h2>Катастрофа</h2>
-          <p>${a.crisis}</p>
-          <p class="muted">Не открывать до второго раунда. Сложить текстом внутрь или убрать в конверт.</p>
-        </div>
-      </section>
-      <section class="print-page">
-        <div class="secret-card pat-${i % 10}">
-          <div class="team-head">${logoHtml(s, i)}<b>${t.name}</b></div>
-          <h2>Условие подачи</h2>
-          <p>${a.condition || "Условие не задано"}</p>
-          <p class="muted">Открыть на 3-й минуте плана.</p>
-        </div>
-      </section>`;
-  }).join("");
-  const checks = CHECKS.map(([k, label]) => `<li>${s.checklist[k] ? "☑" : "☐"} ${label}</li>`).join("");
-  return `${cardPages.join("")}${kitsHtml}<section class="print-page"><h1>Чеклист ведущего</h1><ul>${checks}</ul></section>`;
+    const rows = Array.from({ length: per }, () => "<tr><td></td><td></td><td></td></tr>").join("");
+    return `<article class="squad pat-${i % 10}">
+      <div class="team-head">${logoHtml(s, i)}<h2>${escapeHtml(t.name)}</h2></div>
+      <p>${t.spare ? "Запас. " : ""}Впишите имя, персонажа и силу. Примеры: ${examples}</p>
+      <table class="roster"><thead><tr><th>Имя</th><th>Персонаж</th><th>Сила</th></tr></thead><tbody>${rows}</tbody></table>
+    </article>`;
+  });
+  const squadPages = chunk(sheets, 4).map((page) =>
+    `<section class="print-page tight"><div class="squad-grid">${page.join("")}</div></section>`
+  );
+  const slips = [
+    ...filled(s.crises).map((text) => `<article class="slip"><h2>Катастрофа</h2><p>${escapeHtml(text)}</p></article>`),
+    ...filled(s.conditions).map((text) => `<article class="slip"><h2>Доп. условие</h2><p>${escapeHtml(text)}</p></article>`),
+  ];
+  const checks = CHECKS.map(([k, label]) => `${s.checklist[k] ? "☑" : "☐"} ${label}`).join(" · ");
+  const slipPages = chunk(slips.length ? slips : ["<p>Катастроф и доп. условий нет.</p>"], 15).map((page, n, all) =>
+    `<section class="print-page tight"><p class="sheet-head">Катастрофы и доп. условия · разрезать · к командам не привязаны</p><div class="slip-grid">${page.join("")}</div>${n === all.length - 1 ? `<p class="checkline">${checks}</p>` : ""}</section>`
+  );
+  return `${entryPages.join("")}${squadPages.join("")}${slipPages.join("")}`;
 }
 
 function generate() {
@@ -351,19 +330,18 @@ function renderRules() {
       <section class="card">
         <h2>Комплект команды</h2>
         <div class="scheme">
-          <div><b>Карточка входа</b>символ и имя: Фермата, Стаккато…</div>
-          <div><b>Лист отряда</b>примеры и пустые строки</div>
-          <div><b>Карточки бойцов</b>имя, персонаж, сила</div>
-          <div><b>Конверт 1</b>катастрофа, открыть во втором раунде</div>
-          <div><b>Конверт 2</b>условие подачи, открыть на 3-й минуте плана</div>
+          <div><b>Карточка входа</b>только символ, без названия</div>
+          <div><b>Лист команды</b>название уже есть, персонажей вписывают</div>
+          <div><b>Катастрофа</b>карточка без команды, можно раздать случайно</div>
+          <div><b>Доп. условие</b>карточка без команды, открыть на 3-й минуте плана</div>
         </div>
-        <p>На входе меняться карточками нельзя. Если секция всё же встала вместе, ведущий меняет двоих местами до начала.</p>
+        <p>На входе меняться карточками нельзя. Команда сама называет себя, когда соберётся. Потом выдают листок с названием. Если секция всё же встала вместе, ведущий меняет двоих местами до начала.</p>
       </section>
       <section class="card">
         <h2>Спецотряд и план</h2>
         <p>Сначала каждый называет имя и инструмент. Можно добавить реальный навык: это подсказка для персонажа, не обязанность. Потом команда собирает спецотряд оркестра, который должен уметь решить любую задачу. Названия персонажей любые, список на листе только для примера. Команда назначает командира.</p>
-        <p>На каждого заполняют карточку: имя, персонаж, сила. Карточки сдают ведущему. После этого роли менять нельзя.</p>
-        <p>Во втором раунде команда открывает свою катастрофу. У каждой команды она своя. Шесть минут на план силами заявленного отряда, каждый должен внести вклад. На третьей минуте ведущий говорит открыть условие подачи. Условие обязательно на выступлении.</p>
+        <p>На листке команды вписывают имя, персонажа и силу. После этого роли менять нельзя.</p>
+        <p>Во втором раунде команда открывает катастрофу. На карточке команда не указана, её можно раздать случайно. Шесть минут на план силами заявленного отряда, каждый должен внести вклад. На третьей минуте ведущий говорит открыть доп. условие. Оно обязательно на выступлении.</p>
         <div class="scheme">
           <div><b>0:00</b>открыть катастрофу</div>
           <div><b>3:00</b>открыть условие</div>
@@ -409,6 +387,9 @@ function fieldList(key, title) {
 function escapeAttr(s) {
   return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
 function renderPrep() {
   const h = hint(state.people);
@@ -428,11 +409,11 @@ function renderPrep() {
         <div><label>Входных карточек на команду</label><input type="number" id="cardsPerTeam" min="1" value="${state.cardsPerTeam}"></div>
       </section>
       <p class="hint">Целых команд по 6: ${h.full}, остаток ${h.rest}. Обычно команд: ${h.suggest}. Сейчас комплектов: ${kits}.</p>
-      <p class="${crisisN < kits ? "warn" : "ok"}">Катастроф: ${crisisN}. Условий заполнено: ${condN}. Пустые условия на печать не идут.</p>
+      <p class="${crisisN < kits ? "warn" : "ok"}">Катастроф: ${crisisN}. Доп. условий заполнено: ${condN}. Пустые доп. условия на печать не идут.</p>
       ${teamEditor()}
       ${fieldList("roles", "Примеры персонажей")}
       ${fieldList("crises", "Катастрофы")}
-      ${fieldList("conditions", "Условия подачи")}
+      ${fieldList("conditions", "Доп. условия")}
       <section class="card">
         <h2>Чеклист</h2>
         ${CHECKS.map(([k, label]) => `<label><input type="checkbox" data-check="${k}" ${state.checklist[k] ? "checked" : ""}> ${label}</label>`).join("")}
@@ -456,7 +437,7 @@ function options(list, current) {
 }
 function renderAssign() {
   state.assignment = ensureAssignment(state);
-  return `<p class="hint">Катастрофу и условие можно выбрать руками и зафиксировать. Перетасовка такие пары не трогает.</p>` + state.assignment.map((a, i) => {
+  return `<p class="hint">Катастрофу и доп. условие можно выбрать руками и зафиксировать. Перетасовка такие пары не трогает.</p>` + state.assignment.map((a, i) => {
     const t = teamMeta(state, i);
     return `<div class="kit-row">
       <b>${t.name}${t.spare ? " · запас" : ""}</b>
@@ -492,7 +473,7 @@ function renderHost() {
               <button class="btn" id="t-show">90 сек</button>
               <button class="btn ghost" id="t-stop">Стоп</button>
             </div>
-            ${state.live.conditionOpen ? "<p class='warn'>Пора открыть конверт с условием.</p>" : ""}
+            ${state.live.conditionOpen ? "<p class='warn'>Пора открыть доп. условие.</p>" : ""}
           </section>
           <section class="card script">${hostScript(step, team, a)}</section>
           ${step === "show" ? `<section class="card"><div class="row">${state.assignment.map((_, i) => `<button class="btn ${state.live.team === i ? "" : "ghost"}" data-team="${i}">${teamMeta(state, i).name}</button>`).join("")}</div><p><button class="btn" id="questions">Вопросы</button></p></section>` : ""}
@@ -505,9 +486,9 @@ function hostScript(step, team, a) {
   const scripts = {
     deal: "Раздайте входные карточки. Меняться нельзя. Свои компании разведите. Музыку в этом зале выключите.",
     names: "Команды сели. Одна минута: имя и инструмент. Навык можно назвать как подсказку. К залу никто не представляется.",
-    roles: "Пять минут на спецотряд. Персонажей придумывают сами, примеры только подсказка. Назначьте командира. Заполните карточки и сдайте их мне.",
-    plan: "Карточки уже у меня, роли менять нельзя. Откройте катастрофу. Шесть минут на план силами отряда. На третьей минуте откройте условие.",
-    show: `Сейчас выступает ${team.name}.\nКатастрофа: ${a.crisis || "комплект не собран"}\nУсловие: ${a.condition || "нет"}\nГоворит командир и называет силы отряда. 90 секунд. Потом вопросы из зала. Повтор и оскорбления снимайте.`,
+    roles: "Пять минут на спецотряд. Персонажей придумывают сами, примеры только подсказка. Назначьте командира. Впишите персонажей на листок с названием команды.",
+    plan: "Роли уже записаны, менять нельзя. Откройте катастрофу. Шесть минут на план силами отряда. На третьей минуте откройте доп. условие.",
+    show: `Сейчас выступает ${team.name}.\nКатастрофа: ${a.crisis || "комплект не собран"}\nДоп. условие: ${a.condition || "нет"}\nГоворит командир и называет силы отряда. 90 секунд. Потом вопросы из зала. Повтор и оскорбления снимайте.`,
     final: "Круг аплодисментов по именам команд. Приз победителю. Номинации: кризисный менеджер, подозрительный план, нельзя давать микрофон, сольная карьера.",
   };
   return scripts[step] || "";
@@ -526,8 +507,8 @@ function hallCopy() {
   const titles = {
     deal: ["Сбор", "Найдите свою команду", "Символ на карточке"],
     names: ["Знакомство", "Имя и инструмент", "Навык можно назвать как подсказку"],
-    roles: ["Спецотряд", "Соберите персонажей", "Потом сдайте карточки ведущему"],
-    plan: [live.conditionOpen ? "Условие" : "Катастрофа", live.conditionOpen ? "Откройте второй конверт" : "Соберите план", live.conditionOpen ? "Условие подачи" : "Первый конверт уже можно открыть"],
+    roles: ["Спецотряд", "Соберите персонажей", "Впишите их на листок команды"],
+    plan: [live.conditionOpen ? "Доп. условие" : "Катастрофа", live.conditionOpen ? "Откройте доп. условие" : "Соберите план", live.conditionOpen ? "Оно обязательно на выступлении" : "Катастрофу уже можно открыть"],
     final: ["Финал", "Аплодисменты", "Победителя выбирает зал"],
   };
   const t = titles[live.step] || titles.deal;
@@ -674,6 +655,12 @@ function selfCheck() {
   const b = assign(s);
   console.assert(b[0].crisis === kept && b[0].locked, "lock");
   console.assert(PRESETS.allegro.word === "Allegro" && PRESETS.pizz.word === "pizz." && PRESETS.sfz.word === "sfz", "words");
+  const html = buildPrint(fresh());
+  const entry = html.split("squad-grid")[0];
+  console.assert(!entry.includes("Фермата") && !entry.includes("Аллегро"), "entry nameless");
+  console.assert((html.match(/class="print-page/g) || []).length === 4, "packed pages");
+  console.assert(!html.includes("карточки отряда") && html.includes("Доп. условие") && !html.includes("Условие подачи"), "slips");
+  console.assert(!(html.split("slip-grid")[1] || "").includes("Фермата"), "slips unbound");
 }
 
 selfCheck();
