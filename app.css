@@ -102,6 +102,19 @@ body.hall {
 }
 .print-page h1, .print-page h2 { font-family: "Playfair Display", Georgia, serif; }
 .cut-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+.entry-page { padding: 8mm; }
+.entry-page h1 { font-size: 16pt; margin: 0 0 1mm; }
+.entry-page p { margin: 0 0 3mm; font-size: 10pt; }
+.entry-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; }
+.entry-card {
+  border: 1.2pt solid #000; padding: 2.5mm 3mm; min-height: 34mm;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.entry-card .team-head { gap: 4px; }
+.entry-card svg, .entry-card .team-logo { width: 16px; height: 16px; }
+.entry-card .team-word { font-size: 11px; }
+.entry-card b { font-size: 11pt; line-height: 1.1; }
+.entry-card .muted { font-size: 8pt; }
 .cut-card, .secret-card, .role-sheet {
   border: 1.4pt solid #000; padding: 5mm; min-height: 38mm;
 }

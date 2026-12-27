@@ -247,12 +247,15 @@ function buildPrint(s) {
   for (let i = 0; i < kits; i++) {
     const t = teamMeta(s, i);
     for (let c = 0; c < num(s.cardsPerTeam); c++) {
-      cards.push(`<div class="cut-card pat-${i % 10}"><div class="team-head">${logoHtml(s, i)}<b>${t.name}</b></div><div class="muted">${t.spare ? "запас" : "вход"}</div></div>`);
+      cards.push(`<div class="entry-card pat-${i % 10}"><div class="team-head">${logoHtml(s, i)}<b>${t.name}</b></div><div class="muted">${t.spare ? "запас" : "вход"}</div></div>`);
     }
   }
   const cardPages = [];
-  for (let i = 0; i < cards.length; i += 9) {
-    cardPages.push(`<section class="print-page"><h1>Входные карточки</h1><p>Разрезать и выдавать на входе. Меняться нельзя.</p><div class="cut-grid">${cards.slice(i, i + 9).join("")}</div></section>`);
+  for (let i = 0; i < cards.length; i += 24) {
+    const head = i === 0
+      ? `<h1>Входные карточки</h1><p>Разрезать и выдавать на входе. Меняться нельзя.</p>`
+      : `<p class="muted">Входные карточки · разрезать</p>`;
+    cardPages.push(`<section class="print-page entry-page">${head}<div class="entry-grid">${cards.slice(i, i + 24).join("")}</div></section>`);
   }
   const kitsHtml = Array.from({ length: kits }, (_, i) => {
     const t = teamMeta(s, i);
